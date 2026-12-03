@@ -17,7 +17,7 @@ This starts the hub on `http://localhost:8787`, creates the demo key `urd_demo_k
 | Command | What it does |
 |---------|--------------|
 | `npm run demo` | Start the hub with the demo key and sample history |
-| `npm run demo:push` | Simulate a test run sending a screenshot (`-- base`, `-- minor` or `-- broken`, then an optional page and label) |
+| `npm run demo:push` | Simulate a test run sending a screenshot (`-- base` = PASS, `-- minor` = MINOR_DIFF, `-- broken` = REGRESSION; default page `/login`, optional page and label after) |
 | `npm run demo:reset` | Delete `server/data/` to start again from scratch |
 | `npm start` | Start the hub without demo data (create a key with `npm run create-key`) |
 | `npm test` | Run the API tests |

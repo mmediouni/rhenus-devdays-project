@@ -4,10 +4,12 @@ import { drawPage } from '../src/seed.js';
 // Simulates an automated test (Playwright / CI) sending a screenshot to the hub.
 // Keep the dashboard open: the new entry appears by itself.
 //
-//   npm run demo:push                 -> a broken /checkout (regression)
-//   npm run demo:push -- base         -> same page as the baseline (PASS)
-//   npm run demo:push -- minor /login -> tiny change on /login
-const [variant = 'broken', page = '/checkout', label = 'staging'] = process.argv.slice(2);
+// Default page is /login, whose approved baseline is the original design:
+//   npm run demo:push                 -> a broken /login (REGRESSION, the test would fail)
+//   npm run demo:push -- base         -> same as the baseline (PASS)
+//   npm run demo:push -- minor        -> a tiny change (MINOR_DIFF)
+// (/checkout is different on purpose: its approved baseline is the redesign.)
+const [variant = 'broken', page = '/login', label = 'staging'] = process.argv.slice(2);
 if (!['base', 'minor', 'broken'].includes(variant)) {
   console.error('Variant must be base, minor or broken.');
   process.exit(1);

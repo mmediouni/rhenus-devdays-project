@@ -58,15 +58,17 @@ Dans le popup de l'extension, ouvre **Hub sync**, clique **Local demo**, **Test 
 5. Montre **/checkout** avec le label `qa` : « on compare le même écran sur deux systèmes ».
 
 ### 5. L'automatisation (1 min)
-Garde le dashboard visible, ouvre un 2e terminal :
+Dans le dashboard du hub, ouvre la page **/login** (label `staging`) : 3 snapshots, tous PASS. Garde-la visible et ouvre un 2e terminal :
 ```bash
 cd /d/rhenus-devdays-project/server
 npm run demo:push -- broken
 ```
-Le terminal affiche `REGRESSION`, et **la ligne apparaît toute seule** dans le dashboard (surlignée quelques secondes). Puis :
+Le terminal affiche `REGRESSION` (environ 2 % des pixels) et **la ligne apparaît toute seule** dans le dashboard de `/login`, surlignée quelques secondes. Puis :
 ```bash
-npm run demo:push -- base
+npm run demo:push -- base      # PASS
+npm run demo:push -- minor     # MINOR_DIFF (0,06 %)
 ```
+(Par défaut la page est `/login`. Sur `/checkout` c'est volontairement l'inverse : sa baseline approuvée est le redesign.)
 « Avec Playwright, c'est `urd.snapshotPage(page, 'checkout')` : si la page a régressé, **le test échoue**. »
 
 ### 6. Architecture et suite (30 s)

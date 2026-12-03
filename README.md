@@ -180,7 +180,7 @@ It prints `http://localhost:8787` and the demo key `urd_demo_key`. The first tim
 
 Automated tests can send a screenshot at any moment and get an immediate verdict.
 
-**1.** Make sure the hub is running (Part C, step 1). Give the test environment two variables: `URD_URL` (for example `http://localhost:8787`) and `URD_KEY`. No Playwright yet? Run `npm run demo:push` in `server/` to simulate a test run (`-- base` gives PASS, `-- broken` gives a REGRESSION), and watch it arrive in the dashboard.
+**1.** Make sure the hub is running (Part C, step 1). Give the test environment two variables: `URD_URL` (for example `http://localhost:8787`) and `URD_KEY`. No Playwright yet? Run `npm run demo:push` in `server/` to simulate a test run on the sample `/login` page (`-- base` gives PASS, `-- minor` MINOR_DIFF, `-- broken` a REGRESSION), and watch it arrive in the dashboard.
 
 **2.** Use the small client from this repository in your Playwright test:
 
