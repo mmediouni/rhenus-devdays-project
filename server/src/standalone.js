@@ -7,24 +7,33 @@ import { loadConfig } from './config.js';
 import { createDb, createStorage } from './adapters/index.js';
 import { createApp } from './core/app.js';
 import { hashKey } from './core/auth.js';
+import { seedDemo } from './seed.js';
 
-// Standalone Node server: for a laptop, an internal server, or Docker.
-// It also serves the web dashboard from ./public (Vercel does that by itself).
+// Local / internal server. Also serves the web dashboard (./public) and the demo page.
 const config = loadConfig();
 const db = createDb(config);
 const storage = createStorage(config);
 const app = createApp({ db, storage, config });
 
-// Demo convenience: URD_DEV_KEY=<any string starting with urd_> creates a project and
-// a key at startup. Meant for the in-memory database, where keys cannot be created
-// with the CLI. Do not use in production.
-if (process.env.URD_DEV_KEY) {
-  const project = await db.createProject('dev');
-  await db.createKey({ projectId: project.id, name: 'dev-key', hash: hashKey(process.env.URD_DEV_KEY), scopes: ['read', 'write'] });
-  console.log('  dev key enabled (project "dev"). Do not use in production.');
+const DEMO = process.env.URD_DEMO === '1';
+const DEMO_KEY = 'urd_demo_key';
+
+// Demo mode (npm run demo): fixed key and sample history, only when the database is empty.
+// URD_DEV_KEY does the same key creation without sample data.
+const bootKey = process.env.URD_DEV_KEY || (DEMO ? DEMO_KEY : '');
+if (bootKey) {
+  const project = await db.createProject(DEMO ? 'demo' : 'dev');
+  await db.createKey({ projectId: project.id, name: DEMO ? 'demo-key' : 'dev-key', hash: hashKey(bootKey), scopes: ['read', 'write'] });
+  if (DEMO && (await db.listPages(project.id)).length === 0) {
+    console.log('Creating demo history...');
+    const r = await seedDemo({ handle: app.handle, key: bootKey, log: (l) => console.log(l) });
+    console.log(`  ${r.snapshots} snapshots created.`);
+  }
 }
 
-const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(HERE, '../public');
+const DEMO_DIR = path.resolve(HERE, '../../demo');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -35,14 +44,27 @@ const TYPES = {
 };
 
 async function serveStatic(urlPath, res) {
-  const rel = urlPath === '/' ? '/index.html' : urlPath;
-  const full = path.resolve(PUBLIC_DIR, '.' + decodeURIComponent(rel));
-  if (!full.startsWith(PUBLIC_DIR + path.sep)) return false;
+  let dir = PUBLIC_DIR;
+  let rel = urlPath === '/' ? '/index.html' : urlPath;
+  // /demo/sample-app.html: the demo page is served over http, so the extension can
+  // capture it without "Allow access to file URLs".
+  if (rel.startsWith('/demo/')) {
+    dir = DEMO_DIR;
+    rel = rel.slice('/demo'.length);
+  }
+  let full;
+  try {
+    full = path.resolve(dir, '.' + decodeURIComponent(rel));
+  } catch {
+    return false;
+  }
+  if (!full.startsWith(dir + path.sep)) return false;
   try {
     const data = await readFile(full);
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(full)] || 'application/octet-stream',
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-cache'
     });
     res.end(data);
     return true;
@@ -78,9 +100,23 @@ const server = createServer(async (req, res) => {
   }
 });
 
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`Port ${config.port} is already in use. Stop the other hub, or set PORT=<other port>.`);
+  } else {
+    console.error('[hub] cannot start:', e.message);
+  }
+  process.exit(1);
+});
+
 server.listen(config.port, () => {
-  console.log(`UI Regression Hub listening on http://localhost:${config.port}`);
-  console.log(`  database: ${db.kind}   storage: ${storage.kind}`);
+  const base = `http://localhost:${config.port}`;
+  console.log(`\nUI Regression Hub: ${base}`);
+  console.log(`  database: ${db.kind}${db.file ? ` (${db.file})` : ''}   storage: ${storage.kind}`);
+  if (bootKey) {
+    console.log(`  API key: ${bootKey}`);
+    console.log(`  demo page: ${base}/demo/sample-app.html`);
+  }
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {

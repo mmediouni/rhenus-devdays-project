@@ -34,7 +34,7 @@ export async function loadGroups() {
   try {
     const result = await chrome.storage.local.get(STORAGE_KEY);
     return sanitizeGroups(result[STORAGE_KEY]);
-  } catch (e) {
+  } catch {
     return [];
   }
 }
@@ -58,7 +58,7 @@ export function groupKeyFor(url, groups = []) {
     const group = findGroup(u.hostname, groups);
     if (!group) return normalizeUrl(url);
     return `env:${group.name.toLowerCase()}|${u.pathname.replace(/\/$/, '')}${u.search}`;
-  } catch (e) {
+  } catch {
     return normalizeUrl(url);
   }
 }
@@ -74,7 +74,7 @@ export function siblingUrls(url, groups = []) {
       copy.hostname = d;
       return copy.href;
     });
-  } catch (e) {
+  } catch {
     return [url];
   }
 }

@@ -106,6 +106,16 @@ async function setupHubSettings() {
   modeSel.addEventListener('change', syncLabelVisibility);
   await refreshHubBadge();
 
+  // Prefill the settings for the local demo hub (npm run demo in /server)
+  document.getElementById('btn-hub-demo').addEventListener('click', () => {
+    document.getElementById('hub-enabled').checked = true;
+    document.getElementById('hub-url').value = 'http://localhost:8787';
+    document.getElementById('hub-key').value = 'urd_demo_key';
+    modeSel.value = 'domain';
+    syncLabelVisibility();
+    showHubStatus('Demo settings filled in. Press Test connection, then Save.', 'loading');
+  });
+
   document.getElementById('btn-hub-test').addEventListener('click', async () => {
     showHubStatus('Testing connection...', 'loading');
     try {
@@ -139,7 +149,7 @@ async function setupHubSettings() {
 function describeHub(hub) {
   if (!hub || hub.status === 'off') return '';
   if (hub.status === 'synced') {
-    const pct = hub.diffPercentage != null ? ` (${hub.diffPercentage}% changed)` : '';
+    const pct = hub.diffPercentage !== null && hub.diffPercentage !== undefined ? ` (${hub.diffPercentage}% changed)` : '';
     return hub.firstSnapshot ? ' Hub: first snapshot, saved as baseline.' : ` Hub: ${hub.verdict}${pct}.`;
   }
   if (hub.status === 'queued') return ' Hub unreachable: queued for retry.';
@@ -220,7 +230,7 @@ async function updateQuickCompare(snapshots) {
   // snapshots are sorted newest first. Same default as the dashboard: compare against the
   // newest snapshot from another environment when there is one (setting is shared via localStorage).
   let mode = 'auto';
-  try { mode = JSON.parse(localStorage.getItem('urd:compareMode')) || 'auto'; } catch (e) { /* default */ }
+  try { mode = JSON.parse(localStorage.getItem('urd:compareMode')) || 'auto'; } catch { /* default */ }
   const { current: latest, baseline: previous } = pickDefaultPair(snapshots, mode);
 
   // Populate cards
@@ -238,7 +248,7 @@ async function updateQuickCompare(snapshots) {
     const diff = await compareImages(previous.screenshot, latest.screenshot, { maxPixels: 600000 });
     badge.textContent = diff.sizeMismatch ? `${diff.diffPercentage}% diff (size differs)` : `${diff.diffPercentage}% diff`;
     badge.classList.add(diff.verdict === 'PASS' ? 'badge-pass' : 'badge-diff');
-  } catch (e) {
+  } catch {
     badge.textContent = 'Diff Ready';
   }
 
@@ -265,7 +275,7 @@ function renderHistoryList(snapshots) {
 
   emptyState.classList.add('hidden');
 
-  snapshots.forEach((snap, idx) => {
+  snapshots.forEach((snap) => {
     const item = document.createElement('div');
     item.className = 'history-item';
 

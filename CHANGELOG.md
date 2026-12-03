@@ -1,12 +1,19 @@
 # Changelog
 
-## Unreleased (branch v2.0.0-hub)
+## 2.0.0 - DevDays
 
 ### Added
-- **Hub server** (`server/`): portable API that receives screenshots from the extension, Playwright, Cypress or CI, compares them with the previous snapshot and the approved baseline, and keeps a timeline per page. Runs on Vercel, plain Node or Docker; PostgreSQL (Supabase or any) and local or Supabase storage are swappable through environment variables.
-- Dependency-free client for Playwright / CI (`server/clients/urd-client.js`).
-- **Hub web dashboard** (`server/public`): pages, timeline with baseline marker, A/B compare (side by side, difference image, blend), approve baseline and notes. Served by the hub itself, so Vercel and plain Node both host it.
-- **Optional hub sync in the extension**: popup section to set the hub URL, API key and label rule; snapshots are uploaded after capture, the hub verdict is shown, and failed uploads are queued and retried. The extension still works fully offline.
+- **Hub** (`server/`): local API and web dashboard that receive screenshots from the extension, Playwright, Cypress or CI, compare them with the previous snapshot and the approved baseline, and keep a timeline per page. `npm run demo` starts it with one command (file database, local images, sample history); PostgreSQL and Supabase storage stay available as swappable options.
+- **Dashboard**: pages, timeline with baseline marker, A/B compare (side by side, difference image, blend), approve baseline, notes, live refresh and highlight of new snapshots.
+- **Extension sync** (optional): popup section with hub URL, API key, label rule, "Local demo" shortcut, upload queue with retry; the hub verdict is shown after each capture. The extension still works fully offline.
+- Client for Playwright / CI (`server/clients/urd-client.js`) and `npm run demo:push` to simulate a test run.
+- The demo page is served by the hub at `/demo/sample-app.html`.
+
+### Changed
+- Linter is clean (no warnings); version 2.0.0.
+
+### Fixed
+- Dashboard no longer throws when no snapshot pair is selected.
 
 ## 1.4.0 - 2026-11-05
 

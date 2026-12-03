@@ -12,7 +12,7 @@ It has two parts that work together or alone:
 | Part | What it is | Needed? |
 |------|-----------|---------|
 | **Chrome extension** | Captures snapshots and compares them in a dashboard. Everything stays in your browser. | Yes |
-| **Hub** (`server/`) | A small API that also receives screenshots from **Playwright, Cypress and CI**, compares them with the previous run and the approved baseline, and keeps a change log per page. Runs on Vercel, a plain Node server or Docker. | Optional |
+| **Hub** (`server/`) | A small API that also receives screenshots from **Playwright, Cypress and CI**, compares them with the previous run and the approved baseline, and keeps a change log per page. Runs locally with one command, or on an internal server / Docker. | Optional |
 
 ---
 
@@ -152,37 +152,25 @@ Groups apply when reading, so snapshots you already took are merged immediately 
 
 Do this when you want a shared history for a team, or want automated tests to feed the same timeline. The extension keeps working locally either way.
 
-**1. Start a hub.** Pick one (details in [server/README.md](server/README.md)):
-- *Quickest, on your own machine:* run PostgreSQL (for example in Docker), then
-  ```bash
-  cd server
-  npm install
-  export DATABASE_URL=postgres://user:pass@localhost:5432/urd
-  export URD_PG_SSL=disable
-  npm run migrate        # creates the tables
-  npm start              # http://localhost:8787
-  ```
-- *Staging in the cloud:* deploy `server/` to Vercel and use Supabase for the database and image bucket.
-- *Internal server:* run the Docker image from `server/` with your own PostgreSQL.
-
-The same code runs in all three. Moving from one to another only changes environment variables.
-
-**2. Create an API key** (shown once, store it safely):
+**1. Start the hub on your machine** (needs Node.js 18.17+):
 ```bash
-npm run create-key -- my-project laptop
+cd server
+npm install
+npm run demo
 ```
-A key belongs to one project and can have `read` and `write` rights.
+It prints `http://localhost:8787` and the demo key `urd_demo_key`. The first time it also creates a sample history so the dashboard is not empty. Data is kept in `server/data/` (survives restarts). `npm run demo:reset` starts over. Details and options: [server/README.md](server/README.md).
 
-**3. Configure the extension.** Open the popup, expand **Hub sync**, then:
-- tick *Upload snapshots to the hub*,
-- enter the **Hub URL** (for example `http://localhost:8787`) and the **API key**,
+**2. Configure the extension.** Open the popup and expand **Hub sync**:
+- press **Local demo** to fill in `http://localhost:8787` and `urd_demo_key` (or enter your own URL and key),
 - choose the **label** sent with every snapshot: the page domain (separate history per system) or a fixed text such as `staging` or `build-42`,
 - press **Test connection**, then **Save**.
 
-**4. Take snapshots as usual.** After each capture the popup also shows the hub's answer, for example `Hub: PASS`, `Hub: REGRESSION (3.1% changed)` or `first snapshot, saved as baseline`.
+**3. Open the dashboard** at `http://localhost:8787` and sign in with the key. Leave it open: new snapshots appear by themselves.
+
+**4. Take snapshots as usual.** Try the demo page at `http://localhost:8787/demo/sample-app.html`. After each capture the popup also shows the hub's answer, for example `Hub: PASS`, `Hub: REGRESSION (3.1% changed)` or `first snapshot, saved as baseline`.
 *How the hub decides:* the first snapshot of a page becomes its baseline automatically. Every later one is compared with the previous snapshot and with the approved baseline.
 
-**5. See the shared history.** Open the hub URL in a browser and sign in with the API key: the dashboard shows every page, its timeline and lets you compare any two snapshots.
+**5. See the shared history.** The dashboard shows every page, its timeline (with the baseline marked) and lets you compare any two snapshots, even from different labels.
 
 **6. If the hub is down,** nothing is lost. The snapshot stays in your browser, is queued, and is uploaded on the next capture, when you press Save, or when the browser starts.
 
@@ -192,7 +180,7 @@ A key belongs to one project and can have `read` and `write` rights.
 
 Automated tests can send a screenshot at any moment and get an immediate verdict.
 
-**1.** Make sure a hub is running and you have an API key (Part C, steps 1-2). Give the test environment two variables: `URD_URL` and `URD_KEY`.
+**1.** Make sure the hub is running (Part C, step 1). Give the test environment two variables: `URD_URL` (for example `http://localhost:8787`) and `URD_KEY`. No Playwright yet? Run `npm run demo:push` in `server/` to simulate a test run (`-- base` gives PASS, `-- broken` gives a REGRESSION), and watch it arrive in the dashboard.
 
 **2.** Use the small client from this repository in your Playwright test:
 
@@ -321,7 +309,6 @@ rhenus-devdays-project/
 ├── server/                  # The hub (own package.json; see server/README.md)
 │   ├── src/core/            # Framework-agnostic API, auth, PNG diff
 │   ├── src/adapters/        # Swappable database and storage (Postgres, memory, local disk, Supabase)
-│   ├── api/index.js         # Vercel entry point
 │   ├── src/standalone.js    # Plain Node / Docker entry point
 │   ├── db/schema.sql        # PostgreSQL schema
 │   ├── clients/urd-client.js# Client for Playwright / Cypress tasks / CI
@@ -345,7 +332,7 @@ Pixels above the tolerance are drawn on the heatmap with a bounding box. The hub
 Screenshots and HTML exceed `chrome.storage.local` limits, so the extension uses IndexedDB (`UIRegressionDetectorDB`) with indexes on url, domain, timestamp and a normalized `pageKey` (origin + path + query). The newest 30 snapshots per page are kept. The hub stores metadata in PostgreSQL and images in files or a storage bucket.
 
 ### Hub design
-- `createApp({ db, storage, config })` is a pure `Request -> Response` function, so the same code runs on Vercel, Node or Docker.
+- `createApp({ db, storage, config })` is a pure `Request -> Response` function, so the same code runs in any host (local Node, Docker, internal server).
 - Page identity is host-independent (`pageKey`), and `label` is free text, which is what lets the same page be tracked per system, branch or build.
 - Snapshots are append-only; only baselines and notes change.
 

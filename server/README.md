@@ -1,8 +1,30 @@
 # UI Regression Hub
 
-Central, portable API for UI Regression Detector. The Chrome extension, Playwright, Cypress and CI all send screenshots to the same place. The hub compares each one with the previous snapshot and with the approved baseline, and keeps a change log (timeline) per page.
+Central API and web dashboard for UI Regression Detector. The Chrome extension, Playwright, Cypress and CI send screenshots to the same place. The hub compares each one with the previous snapshot and with the approved baseline, and keeps a change log (timeline) per page.
 
-> Status: first iteration (branch `v2.0.0-hub`). The extension keeps working fully offline on its own; the hub is optional.
+The hub is optional: the extension works fully offline on its own.
+
+## Quick start (local, nothing to install but Node)
+
+```bash
+cd server
+npm install
+npm run demo
+```
+
+This starts the hub on `http://localhost:8787`, creates the demo key `urd_demo_key`, and (only the first time) creates a sample history so the dashboard is not empty. Data is stored in `server/data/` (a JSON file and the images), so it survives restarts.
+
+| Command | What it does |
+|---------|--------------|
+| `npm run demo` | Start the hub with the demo key and sample history |
+| `npm run demo:push` | Simulate a test run sending a screenshot (`-- base`, `-- minor` or `-- broken`, then an optional page and label) |
+| `npm run demo:reset` | Delete `server/data/` to start again from scratch |
+| `npm start` | Start the hub without demo data (create a key with `npm run create-key`) |
+| `npm test` | Run the API tests |
+
+Open the dashboard at `http://localhost:8787` and sign in with `urd_demo_key`. The demo page you can snapshot with the extension is served at `http://localhost:8787/demo/sample-app.html` (over http, so no "Allow access to file URLs" setting is needed).
+
+Change the port with `PORT=9000`. The demo key is for local use only: never expose a hub started with `npm run demo` on a network.
 
 ## Concepts
 
@@ -14,103 +36,64 @@ Central, portable API for UI Regression Detector. The Chrome extension, Playwrig
 | **snapshot** | One screenshot with its comparison results. Append-only, so the timeline is the change log. |
 | **baseline** | The approved reference per (pageKey, label). The first snapshot becomes it automatically. |
 
-Verdict (same thresholds as the extension): `NEW`, `PASS`, `MINOR_DIFF`, `REGRESSION` (>= 0.2%).
-
-## Portability
-
-Everything that differs between environments is an environment variable. The code has three swappable layers:
-
-| Layer | Options | Variable |
-|-------|---------|----------|
-| Database | PostgreSQL (Supabase, managed, self-hosted) or in-memory | `DATABASE_URL`, `URD_DB` |
-| Image storage | local disk, Supabase Storage | `URD_STORAGE` |
-| Hosting | Vercel (`api/index.js`), plain Node (`src/standalone.js`), Docker | n/a |
-
-No Supabase SDK is used: Postgres is reached with plain SQL and Storage through its REST API. Leaving Supabase means changing `DATABASE_URL` and setting `URD_STORAGE=local`.
-
-### Try it locally (no database)
-
-```bash
-cd server
-npm install
-npm start          # in-memory database, images in ./data
-```
-
-Keys cannot be created against the in-memory database, so for anything real use Postgres:
-
-```bash
-export DATABASE_URL=postgres://user:pass@localhost:5432/urd
-export URD_PG_SSL=disable
-npm run migrate
-npm run create-key -- my-project ci
-npm start
-```
-
-### Staging on Vercel + Supabase (step by step)
-
-Use your own accounts. Nothing here is tied to a specific account, and every value is an environment variable.
-
-**1. Supabase (database + image bucket)**
-1. Create a project. Note the database password.
-2. *Storage* > *New bucket* > name `snapshots`, keep it **private**.
-3. *Project Settings* > *Database* > *Connection string*: copy the **Transaction pooler** string (port 6543, recommended for serverless) and put your password in it. This is `DATABASE_URL`.
-4. *Project Settings* > *API*: copy the project URL and the **service_role** key (a secret: server only, never in the extension or the browser).
-
-**2. Create the tables and a key** (once, from your computer, in `server/`)
-```bash
-export DATABASE_URL="postgresql://postgres.xxxx:PASSWORD@aws-0-xx.pooler.supabase.com:6543/postgres"
-npm install
-npm run migrate                       # creates the tables
-npm run create-key -- my-project laptop   # prints the API key once: copy it
-```
-
-**3. Deploy on Vercel**
-1. *Add New* > *Project* > import this repository and pick the branch to deploy.
-2. Set **Root Directory** to `server`. Framework preset: **Other**. Leave build and output settings empty (there is no build step).
-3. Add the environment variables below, then **Deploy**.
-4. Open `https://<your-app>.vercel.app/v1/health`. It must answer `{"ok":true,"db":"postgres","storage":"supabase",...}`.
-5. Open `https://<your-app>.vercel.app/`, paste the API key, and you see the dashboard.
-
-| Variable | Value |
-|----------|-------|
-| `DATABASE_URL` | the Supabase pooler connection string |
-| `URD_STORAGE` | `supabase` |
-| `SUPABASE_URL` | `https://<project>.supabase.co` |
-| `SUPABASE_SERVICE_KEY` | the service_role key |
-| `SUPABASE_BUCKET` | `snapshots` |
-
-The server refuses to start on Vercel with the in-memory database or local disk storage (they would silently lose data), and says what is missing.
-
-**4. Point the clients at it**
-- Extension popup > *Hub sync*: URL `https://<your-app>.vercel.app`, your API key.
-- Playwright / CI: `URD_URL=https://<your-app>.vercel.app` and `URD_KEY=<key>`.
-
-**Limits to know:** Vercel functions limit the request body to about 4.5 MB, so very large full-page screenshots can be rejected there (the extension shows "image too large for this hub"). A direct-to-storage upload is the planned fix; a self-hosted server has no such limit (`URD_MAX_BODY_BYTES`). Check the function timeout of your Vercel plan for very large images.
-
-**Moving to your own server later:** deploy the Docker image (below) with a PostgreSQL, run `npm run migrate` there, and either keep using the Supabase bucket (same variables) or set `URD_STORAGE=local`. Existing data is not moved automatically; export it from Postgres and copy the bucket files if you need the history.
-
-### Internal server / Docker
-
-```bash
-docker build -t urd-hub server
-docker run -p 8787:8787 -v urd-data:/data \
-  -e DATABASE_URL=postgres://... -e URD_PG_SSL=disable urd-hub
-```
+Verdict (same thresholds as the extension): `NEW`, `PASS`, `MINOR_DIFF`, `REGRESSION` (>= 0.2% of pixels).
 
 ## Web dashboard
 
-The hub serves a dashboard at `/` (the `public/` folder, no build step). Paste an API key to sign in; the key stays in your browser's local storage and is sent only to this hub.
+Served at `/` (the `public/` folder, no build step). Paste an API key to sign in; the key stays in your browser's local storage and is sent only to this hub.
 
 - **Left:** every page and label with its latest verdict, with a filter.
-- **Timeline:** each snapshot with thumbnail, verdict, % changed, source, URL, note and a **baseline** marker.
+- **Timeline:** each snapshot with thumbnail, verdict, % changed, source, URL, note and a **baseline** marker. New snapshots appear by themselves (live refresh every few seconds) and are briefly highlighted.
 - **Compare:** set any two snapshots as **A** and **B** (they may come from different labels, for example two systems) and view them side by side, as a difference image or with a blend slider.
 - **Approve** makes a snapshot the new baseline; **Note** records what changed.
 
-Locally without a database you can try it with a demo key:
+## Chrome extension sync
 
-```bash
-URD_DEV_KEY=urd_demo_key npm start      # http://localhost:8787, in-memory, lost on restart
+Open the extension popup, expand **Hub sync**, press **Local demo** (fills in `http://localhost:8787` and `urd_demo_key`), then **Test connection** and **Save**.
+
+- The extension stays local-first. Snapshots are always saved in the browser; the upload is an extra step after each capture.
+- The full-page screenshot is uploaded (viewport image if no full page was captured).
+- The **label** sent to the hub is either the page domain (default, separate history per system) or a fixed text you choose (environment, branch, build...).
+- If the hub is unreachable (or answers 5xx/429), the snapshot is queued and retried on the next capture, when you press Save, and when the browser starts. Permanent errors (bad key, image too large) are shown and not retried.
+- No extra browser permission is needed: the hub answers cross-origin requests and the key is sent as a bearer token. Set `URD_CORS_ORIGIN` to restrict origins.
+
+## Playwright / CI
+
+```js
+import { createClient } from '../server/clients/urd-client.js';
+const urd = createClient({ baseUrl: process.env.URD_URL, apiKey: process.env.URD_KEY, label: 'staging' });
+
+test('shipment list', async ({ page }) => {
+  await page.goto('/shipments');
+  await urd.snapshotPage(page, 'shipment-list');   // throws on REGRESSION
+});
 ```
+
+To see the same flow without Playwright, run `npm run demo:push` while the dashboard is open.
+
+## Configuration
+
+Everything is an environment variable (see `.env.example`).
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `PORT` | `8787` | HTTP port |
+| `URD_DATA_DIR` | `./data` | Folder of the database file and images |
+| `URD_DB` | `file` (or `postgres` if `DATABASE_URL` is set) | `file`, `postgres`, `memory` (tests) |
+| `URD_STORAGE` | `local` | `local` (disk) or `supabase` (storage bucket) |
+| `URD_MAX_BODY_BYTES` | 25 MB | Largest accepted request |
+| `URD_CORS_ORIGIN` | `*` | Allowed browser origins |
+| `URD_DIFF_THRESHOLD` / `URD_REGRESSION_PERCENT` | `0.1` / `0.2` | Pixel tolerance and regression threshold |
+
+### Later: shared or production use
+
+The database and the image storage are swappable layers, so the same code can move off a laptop without changes:
+
+- **Internal server / Docker:** `docker build -t urd-hub server && docker run -p 8787:8787 -v urd-data:/data -e URD_DATA_DIR=/data urd-hub`.
+- **PostgreSQL** (several users, more data): set `DATABASE_URL`, run `npm run migrate` once, then `npm run create-key -- <project> <key-name>`. Works with any PostgreSQL, including managed ones.
+- **Supabase Storage** for images: `URD_STORAGE=supabase` with `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` and `SUPABASE_BUCKET` (private bucket). The service key must only exist on the server.
+
+A serverless host such as Vercel was tried for staging and is not used in this branch: it has no persistent disk and limits request bodies to about 4.5 MB, which is small for full-page screenshots.
 
 ## API
 
@@ -118,7 +101,7 @@ All routes except `/v1/health` need `Authorization: Bearer <key>` (or `X-API-Key
 
 | Method | Route | Purpose |
 |--------|-------|---------|
-| GET | `/v1/health` | Liveness, shows db and storage kind |
+| GET | `/v1/health` | Liveness, shows database and storage kind |
 | GET | `/v1/whoami` | Project and scopes of the key |
 | POST | `/v1/snapshots` | Upload and compare a screenshot |
 | GET | `/v1/snapshots/:id` | Snapshot with comparison results |
@@ -135,52 +118,23 @@ All routes except `/v1/health` need `Authorization: Bearer <key>` (or `X-API-Key
 {
   "step": "checkout-step-2",
   "url": "https://app.example/checkout",
-  "label": "main",
+  "label": "staging",
   "source": "playwright",
   "viewport": { "width": 1280, "height": 720 },
   "image": "<base64 PNG or data URL>",
+  "capturedAt": "2026-12-03T09:30:00Z",
   "meta": { "build": "1234" }
 }
 ```
 
-Only PNG is accepted at the moment.
-
-## Playwright
-
-```js
-import { createClient } from '../server/clients/urd-client.js';
-const urd = createClient({ baseUrl: process.env.URD_URL, apiKey: process.env.URD_KEY, label: process.env.URD_LABEL || 'main' });
-
-test('shipment list', async ({ page }) => {
-  await page.goto('/shipments');
-  await urd.snapshotPage(page, 'shipment-list');   // throws on REGRESSION
-});
-```
-
-## Tests
-
-```bash
-cd server && npm install && npm test
-```
-
-The API tests use the in-memory database and storage, so no Postgres is needed.
+Only PNG is accepted. `capturedAt` is optional (ignored if invalid, in the future or older than 5 years).
 
 ## Security notes
 
-- Keys are stored as SHA-256 hashes and shown once. Scope them per project and revoke by setting `revoked_at`.
-- Screenshots may contain sensitive data. Use a private bucket, and prefer self-hosting for internal applications.
-- `SUPABASE_SERVICE_KEY` must only exist on the server.
-
-## Chrome extension sync
-
-Open the extension popup, expand **Hub sync**, then enter the hub URL and an API key and press **Test connection**, then **Save**.
-
-- The extension stays local-first. Snapshots are always saved in the browser; the upload is an extra step after each capture.
-- The full-page screenshot is uploaded (viewport image if no full page was captured).
-- **Label** sent to the hub is either the page domain (default, keeps each system's history separate) or a fixed text you choose (environment, branch, build...).
-- If the hub is unreachable (or answers 5xx/429), the snapshot is queued and retried on the next capture, when you press Save, and when the browser starts. Permanent errors (bad key, image too large) are shown and not retried.
-- No extra browser permission is needed: the hub answers cross-origin requests and the key is sent as a bearer token. Set `URD_CORS_ORIGIN` if you want to restrict origins.
+- Keys are stored as SHA-256 hashes and shown once. Scope them per project.
+- Screenshots may contain sensitive data: keep the hub on your own machine or network.
+- There is no rate limiting or user management yet (one key = one project).
 
 ## Not built yet
 
-Pulling the shared timeline back into the extension, Cypress command, direct-to-storage uploads, key management endpoints, text/HTML diff in the hub.
+Pulling the shared timeline back into the extension, Cypress command, direct-to-storage uploads, key management in the dashboard, text/HTML diff in the hub.

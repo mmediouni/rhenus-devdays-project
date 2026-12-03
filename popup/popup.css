@@ -586,6 +586,7 @@ body {
 .hub-actions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .hub-body .hint {

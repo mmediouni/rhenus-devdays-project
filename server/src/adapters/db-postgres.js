@@ -78,8 +78,9 @@ export function createPostgresDb(config) {
       const r = await q(
         `INSERT INTO snapshots
           (id, project_id, page_key, label, source, url, viewport_w, viewport_h, image_key,
-           width, height, meta, prev_id, baseline_id, vs_prev, vs_baseline, verdict)
-         VALUES (COALESCE($17::uuid, gen_random_uuid()),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+           width, height, meta, prev_id, baseline_id, vs_prev, vs_baseline, verdict, created_at)
+         VALUES (COALESCE($17::uuid, gen_random_uuid()),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+                 COALESCE($18::timestamptz, now()))
          RETURNING *`,
         [
           s.projectId, s.pageKey, s.label, s.source, s.url || null,
@@ -89,7 +90,8 @@ export function createPostgresDb(config) {
           s.vsPrev ? JSON.stringify(s.vsPrev) : null,
           s.vsBaseline ? JSON.stringify(s.vsBaseline) : null,
           s.verdict,
-          s.id || null
+          s.id || null,
+          s.createdAt || null
         ]
       );
       return snap(r.rows[0]);

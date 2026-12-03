@@ -34,10 +34,10 @@ const prefs = {
     try {
       const raw = localStorage.getItem(`urd:${key}`);
       return raw === null ? fallback : JSON.parse(raw);
-    } catch (e) { return fallback; }
+    } catch { return fallback; }
   },
   set(key, value) {
-    try { localStorage.setItem(`urd:${key}`, JSON.stringify(value)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(`urd:${key}`, JSON.stringify(value)); } catch { /* ignore */ }
   }
 };
 

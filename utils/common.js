@@ -20,7 +20,7 @@ export function normalizeUrl(url) {
   try {
     const parsed = new URL(url);
     return `${parsed.origin}${parsed.pathname.replace(/\/$/, '')}${parsed.search}`;
-  } catch (e) {
+  } catch {
     return String(url || '');
   }
 }
@@ -37,7 +37,7 @@ export function safeHttpUrl(url) {
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '#';
-  } catch (e) {
+  } catch {
     return '#';
   }
 }

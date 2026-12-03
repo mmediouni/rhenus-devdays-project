@@ -31,7 +31,7 @@ export function normalizeHubUrl(input) {
   let u;
   try {
     u = new URL(input.trim());
-  } catch (e) {
+  } catch {
     return '';
   }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
@@ -59,7 +59,7 @@ export async function loadHubSettings() {
   try {
     const stored = await chrome.storage.local.get(SETTINGS_KEY);
     return sanitizeHubSettings(stored[SETTINGS_KEY]);
-  } catch (e) {
+  } catch {
     return sanitizeHubSettings(null);
   }
 }
@@ -119,7 +119,7 @@ async function hubRequest(settings, method, path, body) {
       signal: ctrl.signal
     });
   } catch (e) {
-    throw new HubError(e.name === 'AbortError' ? 'Hub request timed out' : `Cannot reach hub (${e.message})`, 0);
+    throw new HubError(e.name === 'AbortError' ? 'Hub request timed out' : `Cannot reach hub at ${settings.url} (is it running?)`, 0);
   } finally {
     clearTimeout(timer);
   }
@@ -144,7 +144,7 @@ async function readJsonList(key) {
   try {
     const stored = await chrome.storage.local.get(key);
     return stored[key];
-  } catch (e) {
+  } catch {
     return undefined;
   }
 }

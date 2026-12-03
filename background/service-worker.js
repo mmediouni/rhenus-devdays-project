@@ -110,7 +110,7 @@ async function handleTakeSnapshot(payload = {}) {
         action: 'RESTORE_AFTER_FULLPAGE',
         payload: { originalScrollX: vp.scrollX || 0, originalScrollY: vp.scrollY || 0 }
       });
-    } catch (e) { /* tab may have navigated */ }
+    } catch { /* tab may have navigated */ }
   }
 
   // 5. Assemble snapshot record
@@ -124,7 +124,7 @@ async function handleTakeSnapshot(payload = {}) {
     const parsed = new URL(tabUrl);
     domain = parsed.hostname;
     path = parsed.pathname;
-  } catch (e) {
+  } catch {
     domain = tabUrl;
   }
 
@@ -198,7 +198,7 @@ async function handleOpenDashboard(params = {}) {
         await chrome.windows.update(existing.windowId, { focused: true });
         return existing;
       }
-    } catch (e) { /* tab was closed */ }
+    } catch { /* tab was closed */ }
   }
 
   const tab = await chrome.tabs.create({ url });

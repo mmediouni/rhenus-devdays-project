@@ -4,7 +4,7 @@ import { comparePng, decodeImageInput, isPng, readSize, verdictFor } from './dif
 
 /**
  * Framework-agnostic API. `handle(Request) -> Response` uses only web-standard
- * objects, so it runs unchanged on Vercel, a plain Node server, Deno or a worker.
+ * objects, so it runs unchanged on a plain Node server, Docker, Deno or a worker.
  */
 export function createApp({ db, storage, config }) {
   const cors = (extra = {}) => ({
@@ -143,8 +143,20 @@ export function createApp({ db, storage, config }) {
     await storage.put(imageKey, buf, 'image/png');
 
     const meta = body.meta && typeof body.meta === 'object' && !Array.isArray(body.meta) ? body.meta : {};
+
+    // Optional capture time (ISO string). Ignored when invalid, in the future or very old.
+    let createdAt;
+    if (typeof body.capturedAt === 'string') {
+      const t = Date.parse(body.capturedAt);
+      const now = Date.now();
+      if (Number.isFinite(t) && t <= now + 60_000 && t > now - 5 * 365 * 86_400_000) {
+        createdAt = new Date(t).toISOString();
+      }
+    }
+
     const row = await db.insertSnapshot({
       id,
+      ...(createdAt ? { createdAt } : {}),
       projectId: auth.projectId,
       pageKey,
       label,

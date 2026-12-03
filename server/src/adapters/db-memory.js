@@ -1,54 +1,72 @@
 import { randomUUID } from 'node:crypto';
 
-// In-memory database: zero setup for tests and quick demos. Data is lost on restart.
-export function createMemoryDb() {
-  const projects = new Map();
-  const keys = new Map();
-  const snapshots = [];
-  const baselines = new Map();
+/**
+ * In-memory database. With `persist` (see db-file.js) the same logic is saved to a
+ * JSON file after every write, which gives a zero-setup database that survives
+ * restarts (used for local runs and demos).
+ *
+ * @param {{ initial?: object, persist?: (state: object) => void }} [options]
+ */
+export function createMemoryDb({ initial, persist } = {}) {
+  const state = {
+    projects: initial?.projects || [],
+    keys: initial?.keys || [],
+    snapshots: initial?.snapshots || [],
+    baselines: initial?.baselines || []
+  };
 
-  const bKey = (p, page, label) => `${p}|${page}|${label}`;
+  const save = () => {
+    if (persist) persist(state);
+  };
+
+  const findBaseline = (projectId, pageKey, label) =>
+    state.baselines.find((b) => b.projectId === projectId && b.pageKey === pageKey && b.label === label) || null;
 
   return {
-    kind: 'memory',
+    kind: persist ? 'file' : 'memory',
 
     async createProject(name) {
-      for (const p of projects.values()) if (p.name === name) return p;
+      const existing = state.projects.find((p) => p.name === name);
+      if (existing) return existing;
       const p = { id: randomUUID(), name, createdAt: new Date().toISOString() };
-      projects.set(p.id, p);
+      state.projects.push(p);
+      save();
       return p;
     },
 
     async createKey({ projectId, name, hash, scopes }) {
       const k = { id: randomUUID(), projectId, name, hash, scopes, revokedAt: null };
-      keys.set(hash, k);
+      state.keys = state.keys.filter((x) => x.hash !== hash);
+      state.keys.push(k);
+      save();
       return k;
     },
 
     async findKeyByHash(hash) {
-      return keys.get(hash) || null;
+      return state.keys.find((k) => k.hash === hash) || null;
     },
 
     async insertSnapshot(s) {
       const row = { id: randomUUID(), createdAt: new Date().toISOString(), note: null, ...s };
-      snapshots.push(row);
+      state.snapshots.push(row);
+      save();
       return row;
     },
 
     async getSnapshot(projectId, id) {
-      return snapshots.find((s) => s.projectId === projectId && s.id === id) || null;
+      return state.snapshots.find((s) => s.projectId === projectId && s.id === id) || null;
     },
 
     async latestSnapshot(projectId, pageKey, label) {
-      for (let i = snapshots.length - 1; i >= 0; i--) {
-        const s = snapshots[i];
+      for (let i = state.snapshots.length - 1; i >= 0; i--) {
+        const s = state.snapshots[i];
         if (s.projectId === projectId && s.pageKey === pageKey && s.label === label) return s;
       }
       return null;
     },
 
     async timeline(projectId, pageKey, label, limit = 50) {
-      return snapshots
+      return state.snapshots
         .filter((s) => s.projectId === projectId && s.pageKey === pageKey && (!label || s.label === label))
         .slice(-limit)
         .reverse();
@@ -56,10 +74,10 @@ export function createMemoryDb() {
 
     async listPages(projectId) {
       const map = new Map();
-      for (const s of snapshots) {
+      for (const s of state.snapshots) {
         if (s.projectId !== projectId) continue;
         const k = `${s.pageKey}|${s.label}`;
-        const cur = map.get(k) || { pageKey: s.pageKey, label: s.label, count: 0, lastAt: s.createdAt, lastVerdict: s.verdict };
+        const cur = map.get(k) || { pageKey: s.pageKey, label: s.label, count: 0 };
         cur.count++;
         cur.lastAt = s.createdAt;
         cur.lastVerdict = s.verdict;
@@ -69,12 +87,16 @@ export function createMemoryDb() {
     },
 
     async getBaseline(projectId, pageKey, label) {
-      return baselines.get(bKey(projectId, pageKey, label)) || null;
+      return findBaseline(projectId, pageKey, label);
     },
 
     async setBaseline({ projectId, pageKey, label, snapshotId, approvedBy }) {
+      state.baselines = state.baselines.filter(
+        (b) => !(b.projectId === projectId && b.pageKey === pageKey && b.label === label)
+      );
       const row = { projectId, pageKey, label, snapshotId, approvedBy: approvedBy || null, approvedAt: new Date().toISOString() };
-      baselines.set(bKey(projectId, pageKey, label), row);
+      state.baselines.push(row);
+      save();
       return row;
     },
 
@@ -82,6 +104,7 @@ export function createMemoryDb() {
       const s = await this.getSnapshot(projectId, id);
       if (!s) return null;
       s.note = note;
+      save();
       return s;
     },
 

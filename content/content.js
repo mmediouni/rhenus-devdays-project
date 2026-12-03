@@ -182,7 +182,7 @@
         if (link.sheet && link.sheet.cssRules) {
           rulesText = Array.from(link.sheet.cssRules).map(r => r.cssText).join('\n');
         }
-      } catch (e) {
+      } catch {
         rulesText = `/* Cross-origin stylesheet: ${link.href} */`;
       }
       externalSheets.push({ href: link.href, rulesText });

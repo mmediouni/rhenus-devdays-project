@@ -13,7 +13,9 @@ const state = {
   timeline: null,
   a: null, // snapshot objects chosen for comparison (kept across page changes)
   b: null,
-  view: 'side'
+  view: 'side',
+  seen: new Set(), // snapshot ids already displayed (to highlight new arrivals)
+  fresh: new Set()
 };
 
 const blobCache = new Map();
@@ -28,13 +30,13 @@ function safeSet(k, v) {
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
+    if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat()) {
-    if (kid == null || kid === false) continue;
+    if (kid === null || kid === undefined || kid === false) continue;
     el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   }
   return el;
@@ -85,7 +87,7 @@ function fmtTime(iso) {
 
 function pct(snap) {
   const c = snap.vsBaseline || snap.vsPrevious;
-  return c && c.diffPercentage != null ? `${c.diffPercentage}%` : null;
+  return c && c.diffPercentage !== null && c.diffPercentage !== undefined ? `${c.diffPercentage}%` : null;
 }
 
 // ---------------------------------------------------------------- login
@@ -135,7 +137,12 @@ async function loadPages() {
 async function loadTimeline() {
   if (!state.selected) return;
   const { pageKey, label } = state.selected;
-  state.timeline = await api(`/v1/timeline?pageKey=${encodeURIComponent(pageKey)}&label=${encodeURIComponent(label)}&limit=100`);
+  state.timeline = await api(timelineUrl(pageKey, label));
+  for (const s of state.timeline.snapshots) state.seen.add(s.id);
+}
+
+function timelineUrl(pageKey, label) {
+  return `/v1/timeline?pageKey=${encodeURIComponent(pageKey)}&label=${encodeURIComponent(label)}&limit=100`;
 }
 
 async function select(page) {
@@ -268,7 +275,7 @@ async function editNote(snap) {
 function renderEntry(snap, baselineId) {
   const isBaseline = snap.id === baselineId;
   const change = pct(snap);
-  return h('article', { class: `entry${state.a?.id === snap.id ? ' isA' : ''}${state.b?.id === snap.id ? ' isB' : ''}` },
+  return h('article', { class: `entry${state.fresh.has(snap.id) ? ' fresh' : ''}${state.a?.id === snap.id ? ' isA' : ''}${state.b?.id === snap.id ? ' isB' : ''}` },
     h('div', { class: 'thumb' }, lazyImg(`/v1/snapshots/${snap.id}/image`, 'Snapshot thumbnail')),
     h('div', {},
       h('div', { class: 'line1' },
@@ -362,6 +369,7 @@ function render() {
       h('header', { class: 'topbar' },
         h('h1', {}, 'UI Regression Hub'),
         h('div', { class: 'who' },
+          h('span', { class: 'live', title: 'The page refreshes itself every few seconds' }, '● live'),
           `key: ${state.who.key} (${(state.who.scopes || []).join(', ')})`,
           h('button', { class: 'small', onclick: refresh }, 'Refresh'),
           h('button', { class: 'small', onclick: logout }, 'Sign out')
@@ -372,6 +380,45 @@ function render() {
     )
   );
 }
+
+// ---------------------------------------------------------------- live refresh
+
+// New snapshots (from the extension or from tests) appear without pressing Refresh.
+// The view is only re-rendered when something changed, so the compare view and
+// the blend slider are not disturbed while nothing happens.
+let lastSig = '';
+
+async function poll() {
+  if (document.hidden || !state.key || !state.who) return;
+  try {
+    const pages = (await api('/v1/pages')).pages;
+    let tl = null;
+    if (state.selected) tl = await api(timelineUrl(state.selected.pageKey, state.selected.label));
+
+    const sig = JSON.stringify([
+      pages,
+      tl && tl.snapshots.map((s) => [s.id, s.note, s.verdict]),
+      tl && tl.baselines
+    ]);
+    if (sig === lastSig) return;
+    const first = lastSig === '';
+    lastSig = sig;
+    if (first) return; // initial state: nothing is "new"
+
+    if (tl) {
+      state.fresh = new Set(tl.snapshots.filter((s) => !state.seen.has(s.id)).map((s) => s.id));
+      for (const s of tl.snapshots) state.seen.add(s.id);
+      state.timeline = tl;
+    }
+    state.pages = pages;
+    render();
+    setTimeout(() => document.querySelectorAll('.entry.fresh').forEach((e) => e.classList.remove('fresh')), 6000);
+  } catch {
+    /* transient network error: try again at the next tick */
+  }
+}
+
+setInterval(poll, 4000);
 
 // ---------------------------------------------------------------- start
 

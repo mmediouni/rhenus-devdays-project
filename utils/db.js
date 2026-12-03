@@ -169,7 +169,7 @@ export async function getStorageEstimate() {
       const { usage, quota } = await navigator.storage.estimate();
       return { usage, quota };
     }
-  } catch (e) { /* ignore */ }
+  } catch { /* ignore */ }
   return null;
 }
 
@@ -195,7 +195,7 @@ export function sanitizeImportedSnapshot(item) {
   try {
     const u = new URL(item.url);
     if (u.protocol !== 'http:' && u.protocol !== 'https:' && u.protocol !== 'file:') return null;
-  } catch (e) {
+  } catch {
     return null;
   }
   if (typeof item.screenshot !== 'string' || !IMAGE_PREFIX.test(item.screenshot)) return null;
